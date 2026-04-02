@@ -1,0 +1,301 @@
+"""
+Resume Generator — Python + ReportLab
+Run: python resume_generator.py
+"""
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.units import mm
+from reportlab.lib import colors
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.platypus import (
+    SimpleDocTemplate, Paragraph, Spacer, HRFlowable, Table, TableStyle
+)
+from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT
+import os
+
+# ── Accent color (change this!) ──────────────────────────
+ACCENT = colors.HexColor("#C8482B")  # Try: #2563EB, #059669, #7C3AED
+DARK   = colors.HexColor("#1A1A1A")
+GRAY   = colors.HexColor("#666666")
+LIGHT  = colors.HexColor("#999999")
+
+W, H = A4
+
+# ── Styles ───────────────────────────────────────────────
+def make_styles():
+    return {
+        "name": ParagraphStyle("name",
+            fontName="Helvetica-Bold", fontSize=26,
+            textColor=DARK, leading=30, spaceAfter=2),
+
+        "title": ParagraphStyle("title",
+            fontName="Helvetica", fontSize=11,
+            textColor=ACCENT, leading=14, spaceAfter=6,
+            letterSpacing=1.5),
+
+        "contact": ParagraphStyle("contact",
+            fontName="Helvetica", fontSize=8.5,
+            textColor=GRAY, leading=12, spaceAfter=0),
+
+        "section_head": ParagraphStyle("section_head",
+            fontName="Helvetica-Bold", fontSize=8,
+            textColor=ACCENT, leading=10,
+            spaceBefore=14, spaceAfter=4,
+            letterSpacing=2, wordWrap='LTR'),
+
+        "entry_title": ParagraphStyle("entry_title",
+            fontName="Helvetica-Bold", fontSize=10,
+            textColor=DARK, leading=13, spaceAfter=1),
+
+        "entry_sub": ParagraphStyle("entry_sub",
+            fontName="Helvetica-Oblique", fontSize=9,
+            textColor=GRAY, leading=12, spaceAfter=3),
+
+        "body": ParagraphStyle("body",
+            fontName="Helvetica", fontSize=9,
+            textColor=colors.HexColor("#444444"),
+            leading=14, spaceAfter=6),
+
+        "bullet": ParagraphStyle("bullet",
+            fontName="Helvetica", fontSize=9,
+            textColor=colors.HexColor("#444444"),
+            leading=14, spaceAfter=2,
+            leftIndent=12, bulletIndent=0),
+
+        "skill_tag": ParagraphStyle("skill_tag",
+            fontName="Helvetica", fontSize=8.5,
+            textColor=DARK, leading=11),
+    }
+
+# ── Collect user input ────────────────────────────────────
+def ask(prompt, default=""):
+    val = input(f"  {prompt}" + (f" [{default}]" if default else "") + ": ").strip()
+    return val if val else default
+
+def ask_multiline(prompt):
+    print(f"  {prompt} (empty line to finish):")
+    lines = []
+    while True:
+        line = input("    > ").strip()
+        if not line:
+            break
+        lines.append(line)
+    return lines
+
+def collect_info():
+    print("\n" + "="*55)
+    print("  📄  RESUME GENERATOR")
+    print("="*55)
+
+    print("\n── Personal Info ──────────────────────────────")
+    data = {
+        "name":     ask("Full Name", "Arjun Sharma"),
+        "title":    ask("Job Title", "Senior Software Engineer"),
+        "email":    ask("Email", "arjun@email.com"),
+        "phone":    ask("Phone", "+91 98765 43210"),
+        "location": ask("Location", "New Delhi, India"),
+        "website":  ask("LinkedIn / Website", "linkedin.com/in/arjun"),
+        "summary":  ask("Summary (1–2 sentences)",
+                        "Passionate engineer with 5+ years building scalable products."),
+    }
+
+    # Experience
+    print("\n── Work Experience ────────────────────────────")
+    data["experience"] = []
+    while True:
+        add = input("  Add a job? (y/n): ").strip().lower()
+        if add != 'y': break
+        exp = {
+            "company": ask("Company"),
+            "role":    ask("Role / Title"),
+            "dates":   ask("Dates (e.g. Jan 2021 – Present)"),
+            "points":  ask_multiline("Key achievements (bullet points)"),
+        }
+        data["experience"].append(exp)
+
+    # Education
+    print("\n── Education ──────────────────────────────────")
+    data["education"] = []
+    while True:
+        add = input("  Add a degree? (y/n): ").strip().lower()
+        if add != 'y': break
+        edu = {
+            "school":  ask("School / University"),
+            "degree":  ask("Degree"),
+            "year":    ask("Year(s)"),
+            "grade":   ask("Grade / GPA (optional)"),
+        }
+        data["education"].append(edu)
+
+    # Skills
+    print("\n── Skills & Extras ────────────────────────────")
+    raw_skills = ask("Skills (comma-separated)", "Python, Django, React, SQL, Git")
+    data["skills"] = [s.strip() for s in raw_skills.split(",") if s.strip()]
+    data["languages"] = ask("Languages", "Hindi (Native), English (Fluent)")
+    data["certs"] = ask_multiline("Certifications (optional)")
+    data["awards"] = ask_multiline("Awards (optional)")
+
+    # Output
+    print("\n── Output ─────────────────────────────────────")
+    filename = ask("Output filename", "resume.pdf")
+    if not filename.endswith(".pdf"):
+        filename += ".pdf"
+    data["filename"] = filename
+
+    return data
+
+# ── PDF builder ───────────────────────────────────────────
+def section_divider():
+    return HRFlowable(
+        width="100%", thickness=1.2,
+        color=ACCENT, spaceAfter=6, spaceBefore=0
+    )
+
+def build_pdf(data):
+    styles = make_styles()
+    story  = []
+
+    # ── Header block ──
+    story.append(Paragraph(data["name"].upper(), styles["name"]))
+    story.append(Paragraph(data["title"].upper(), styles["title"]))
+
+    contact_parts = []
+    if data["email"]:    contact_parts.append(f"✉  {data['email']}")
+    if data["phone"]:    contact_parts.append(f"☎  {data['phone']}")
+    if data["location"]: contact_parts.append(f"⌖  {data['location']}")
+    if data["website"]:  contact_parts.append(f"⊞  {data['website']}")
+    story.append(Paragraph("   ·   ".join(contact_parts), styles["contact"]))
+    story.append(Spacer(1, 4*mm))
+
+    # ── Divider ──
+    story.append(HRFlowable(width="100%", thickness=2, color=ACCENT,
+                            spaceAfter=10, spaceBefore=0))
+
+    # ── Summary ──
+    if data["summary"]:
+        story.append(Paragraph("PROFILE", styles["section_head"]))
+        story.append(section_divider())
+        story.append(Paragraph(data["summary"], styles["body"]))
+
+    # ── Experience ──
+    if data["experience"]:
+        story.append(Paragraph("EXPERIENCE", styles["section_head"]))
+        story.append(section_divider())
+        for exp in data["experience"]:
+            # Title row (role left, dates right)
+            title_table = Table(
+                [[Paragraph(exp["role"], styles["entry_title"]),
+                  Paragraph(exp["dates"], ParagraphStyle("dt",
+                      fontName="Helvetica", fontSize=8.5,
+                      textColor=LIGHT, alignment=TA_RIGHT))]],
+                colWidths=[120*mm, 55*mm]
+            )
+            title_table.setStyle(TableStyle([
+                ("VALIGN", (0,0), (-1,-1), "BOTTOM"),
+                ("BOTTOMPADDING", (0,0), (-1,-1), 0),
+                ("TOPPADDING", (0,0), (-1,-1), 0),
+            ]))
+            story.append(title_table)
+            story.append(Paragraph(exp["company"], styles["entry_sub"]))
+            for pt in exp["points"]:
+                story.append(Paragraph(f"• {pt}", styles["bullet"]))
+            story.append(Spacer(1, 4*mm))
+
+    # ── Education ──
+    if data["education"]:
+        story.append(Paragraph("EDUCATION", styles["section_head"]))
+        story.append(section_divider())
+        for edu in data["education"]:
+            right = edu["year"] + (f"  ·  {edu['grade']}" if edu["grade"] else "")
+            row_table = Table(
+                [[Paragraph(edu["degree"], styles["entry_title"]),
+                  Paragraph(right, ParagraphStyle("dt2",
+                      fontName="Helvetica", fontSize=8.5,
+                      textColor=LIGHT, alignment=TA_RIGHT))]],
+                colWidths=[120*mm, 55*mm]
+            )
+            row_table.setStyle(TableStyle([
+                ("VALIGN", (0,0), (-1,-1), "BOTTOM"),
+                ("BOTTOMPADDING", (0,0), (-1,-1), 0),
+                ("TOPPADDING", (0,0), (-1,-1), 0),
+            ]))
+            story.append(row_table)
+            story.append(Paragraph(edu["school"], styles["entry_sub"]))
+            story.append(Spacer(1, 3*mm))
+
+    # ── Skills ──
+    if data["skills"]:
+        story.append(Paragraph("SKILLS", styles["section_head"]))
+        story.append(section_divider())
+        # Build skill tags as a wrapping table
+        tag_data = []
+        row = []
+        for i, skill in enumerate(data["skills"]):
+            row.append(Paragraph(skill, styles["skill_tag"]))
+            if len(row) == 5:
+                tag_data.append(row)
+                row = []
+        if row:
+            row += [""] * (5 - len(row))
+            tag_data.append(row)
+
+        if tag_data:
+            skill_table = Table(tag_data, colWidths=[35*mm]*5)
+            skill_table.setStyle(TableStyle([
+                ("BACKGROUND", (0,0), (-1,-1), colors.HexColor("#F5F2ED")),
+                ("ROUNDEDCORNERS", [4]),
+                ("FONTNAME", (0,0), (-1,-1), "Helvetica"),
+                ("FONTSIZE", (0,0), (-1,-1), 8.5),
+                ("TOPPADDING", (0,0), (-1,-1), 5),
+                ("BOTTOMPADDING", (0,0), (-1,-1), 5),
+                ("LEFTPADDING", (0,0), (-1,-1), 8),
+                ("RIGHTPADDING", (0,0), (-1,-1), 8),
+                ("ROWBACKGROUNDS", (0,0), (-1,-1),
+                 [colors.HexColor("#F5F2ED"), colors.HexColor("#EDEAE4")]),
+                ("GRID", (0,0), (-1,-1), 0.5, colors.white),
+            ]))
+            story.append(skill_table)
+            story.append(Spacer(1, 3*mm))
+
+    # ── Languages ──
+    if data["languages"]:
+        story.append(Paragraph("LANGUAGES", styles["section_head"]))
+        story.append(section_divider())
+        story.append(Paragraph(data["languages"], styles["body"]))
+
+    # ── Certifications ──
+    if data["certs"]:
+        story.append(Paragraph("CERTIFICATIONS", styles["section_head"]))
+        story.append(section_divider())
+        for c in data["certs"]:
+            story.append(Paragraph(f"• {c}", styles["bullet"]))
+        story.append(Spacer(1, 2*mm))
+
+    # ── Awards ──
+    if data["awards"]:
+        story.append(Paragraph("AWARDS", styles["section_head"]))
+        story.append(section_divider())
+        for a in data["awards"]:
+            story.append(Paragraph(f"• {a}", styles["bullet"]))
+
+    # ── Build PDF ──
+    doc = SimpleDocTemplate(
+        data["filename"],
+        pagesize=A4,
+        leftMargin=18*mm, rightMargin=18*mm,
+        topMargin=18*mm, bottomMargin=18*mm,
+    )
+    doc.build(story)
+    return data["filename"]
+
+
+# ── Main ─────────────────────────────────────────────────
+if __name__ == "__main__":
+    try:
+        data = collect_info()
+        print("\n  ⏳ Generating PDF...")
+        path = build_pdf(data)
+        print(f"\n  ✅ Resume saved → {os.path.abspath(path)}")
+        print("  Open it in any PDF viewer or browser.\n")
+    except KeyboardInterrupt:
+        print("\n\n  Cancelled.")
